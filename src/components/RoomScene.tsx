@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import * as THREE from "three";
+import { buildCharacter } from "./character";
 
 // Shadow falling from the top edge of the screen.
 // Strength is the opacity at the very top; height is how far it reaches.
@@ -209,6 +210,12 @@ export default function RoomScene() {
 
     buildRoom(scene);
     buildPhone(scene);
+
+    // Stage 5a: static preview, standing left of the phone, turned slightly toward the viewer.
+    const person = buildCharacter();
+    person.root.position.set(-0.9, 0, PHONE_Z);
+    person.root.rotation.y = 0.35;
+    scene.add(person.root);
 
     scene.add(new THREE.HemisphereLight(0xffffff, 0xdcdcd8, 1.0));
 
