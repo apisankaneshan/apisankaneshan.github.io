@@ -3,7 +3,7 @@ import { Inter } from "next/font/google";
 import "bootstrap/dist/css/bootstrap.min.css";
 import "@fortawesome/fontawesome-free/css/all.min.css";
 import "./globals.css";
-import Navbar from "@/components/Navbar";
+import SiteBack from "@/components/SiteBack";
 
 const inter = Inter({
   subsets: ["latin"],
@@ -24,7 +24,7 @@ export default function RootLayout({
   return (
     <html lang="en" data-scroll-behavior="smooth" className={inter.variable}>
       <body>
-        <Navbar />
+        <SiteBack />
         {children}
       </body>
     </html>
