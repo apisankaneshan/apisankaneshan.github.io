@@ -922,3 +922,18 @@ a, button {
     background: var(--primary-color);
     color: white;
 }
+
+/* Navbar state when the page is scrolled (toggled by Navbar.tsx) */
+.navbar.scrolled {
+    background: rgba(255, 255, 255, 0.95);
+    box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08);
+}
+
+/* Active page link (set by Navbar.tsx) */
+.nav-link.active {
+    color: var(--primary-color) !important;
+}
+
+.nav-link.active::after {
+    width: 60%;
+}
