@@ -45,6 +45,12 @@ const CAMERA_ELEVATION = (CAMERA_ELEVATION_DEG * Math.PI) / 180;
 // Where the phone and floor line sit, as a fraction of screen height up from the bottom.
 const FLOOR_FROM_BOTTOM = 0.25;
 
+// Character walk-in: starts off-screen left, stops beside the phone.
+const WALK_START_X = -4.6;
+const WALK_END_X = -0.55;
+const WALK_DELAY = 0.5;
+const WALK_SECONDS = 4.5;
+
 function roundedRect(w: number, h: number, r: number) {
   const x = -w / 2;
   const y = -h / 2;
@@ -211,10 +217,9 @@ export default function RoomScene() {
     buildRoom(scene);
     buildPhone(scene);
 
-    // Stage 5a: static preview, standing left of the phone, turned slightly toward the viewer.
     const person = buildCharacter();
-    person.root.position.set(-0.9, 0, PHONE_Z);
-    person.root.rotation.y = 0.35;
+    person.root.rotation.y = Math.PI / 2; // face +x, toward the phone
+    person.root.position.set(WALK_START_X, 0, PHONE_Z);
     scene.add(person.root);
 
     scene.add(new THREE.HemisphereLight(0xffffff, 0xdcdcd8, 1.0));
@@ -223,8 +228,8 @@ export default function RoomScene() {
     sun.position.set(3.5, 6, 4);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
-    sun.shadow.camera.left = -4;
-    sun.shadow.camera.right = 4;
+    sun.shadow.camera.left = -7;
+    sun.shadow.camera.right = 7;
     sun.shadow.camera.top = 4;
     sun.shadow.camera.bottom = -4;
     sun.shadow.camera.near = 0.5;
@@ -249,7 +254,31 @@ export default function RoomScene() {
       renderer.render(scene, camera);
     };
 
+    const walkDist = WALK_END_X - WALK_START_X;
+    const walkSteps = Math.max(2, Math.round(walkDist / 0.64));
+    const startTime = performance.now();
+    const updateWalk = (seconds: number) => {
+      const u = THREE.MathUtils.clamp((seconds - WALK_DELAY) / WALK_SECONDS, 0, 1);
+      const p = Math.sin((u * Math.PI) / 2); // fast start, soft stop
+      const phase = p * walkSteps * Math.PI; // ends on a multiple of PI: legs together
+      const s = Math.sin(phase);
+      const c = Math.cos(phase);
+      const HIP = 0.45;
+
+      person.root.position.x = WALK_START_X + walkDist * p;
+      person.root.position.y = -0.8 * (1 - Math.cos(HIP * s));
+      person.hipL.rotation.x = -HIP * s;
+      person.hipR.rotation.x = HIP * s;
+      person.kneeL.rotation.x = 0.6 * Math.max(0, c);
+      person.kneeR.rotation.x = 0.6 * Math.max(0, -c);
+      person.shoulderL.rotation.x = 0.35 * s;
+      person.shoulderR.rotation.x = -0.35 * s;
+      person.elbowL.rotation.x = -0.25;
+      person.elbowR.rotation.x = -0.25;
+    };
+
     const loop = () => {
+      updateWalk((performance.now() - startTime) / 1000);
       current.x += (pointer.x - current.x) * 0.05;
       current.y += (pointer.y - current.y) * 0.05;
       render();
@@ -278,6 +307,7 @@ export default function RoomScene() {
     observer.observe(host);
 
     if (reduceMotion) {
+      updateWalk(1e9);
       render();
     } else {
       window.addEventListener("pointermove", onPointerMove);
