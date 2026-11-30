@@ -5,8 +5,6 @@ import * as THREE from "three";
 import { buildCharacter } from "./character";
 
 // Shadow falling from the top edge of the screen.
-// Strength is the opacity at the very top; height is how far it reaches.
-// Stops follow strength * (1 - t)^2, a soft ease-out to transparent.
 const TOP_SHADOW_STRENGTH = 0.24;
 const TOP_SHADOW_HEIGHT = "38%";
 const TOP_SHADOW_STOPS = [0, 0.2, 0.4, 0.6, 0.8, 1]
@@ -28,44 +26,35 @@ const TOP_SHADOW: React.CSSProperties = {
   background: "linear-gradient(to bottom, " + TOP_SHADOW_STOPS + ")",
 };
 
-// Phone, modeled at real-world size in meters, then scaled up so it reads on screen.
-// The scene's back wall is at z = -3. A person will be about 1.7 units tall.
-const PHONE_LENGTH = 0.147;
-const PHONE_WIDTH = 0.0715;
-const PHONE_THICKNESS = 0.0078;
-const PHONE_RADIUS = 0.011;
-const PHONE_BEVEL = 0.0007;
-const PHONE_SCALE = 2.4;
-const PHONE_Z = -0.5;
-const PHONE_YAW_DEG = 90;
-
-// How far above level the camera looks down at the phone, in degrees.
+// Camera and framing. The back wall is at z = -3.
+const CHAR_Z = -0.5;
+const CAMERA_FOV = 35;
 const CAMERA_ELEVATION_DEG = 5;
 const CAMERA_ELEVATION = (CAMERA_ELEVATION_DEG * Math.PI) / 180;
-// Where the phone and floor line sit, as a fraction of screen height up from the bottom.
+// Where the floor line sits, as a fraction of screen height up from the bottom.
 const FLOOR_FROM_BOTTOM = 0.25;
 
-// Character walk-in: starts off-screen left, stops beside the phone.
-const WALK_START_X = -4.6;
-const WALK_END_X = -0.55;
+// Timeline, in seconds.
 const WALK_DELAY = 0.5;
 const WALK_SECONDS = 4.5;
+const STEP_LENGTH = 0.64;
+const TURN_SECONDS = 0.7;
+const RAISE_SECONDS = 0.5;
+const WAVE_HZ = 1.6;
+const WAVE_CYCLES = 5;
+const LOWER_SECONDS = 0.7;
 
-function roundedRect(w: number, h: number, r: number) {
-  const x = -w / 2;
-  const y = -h / 2;
-  const s = new THREE.Shape();
-  s.moveTo(x + r, y);
-  s.lineTo(x + w - r, y);
-  s.absarc(x + w - r, y + r, r, -Math.PI / 2, 0, false);
-  s.lineTo(x + w, y + h - r);
-  s.absarc(x + w - r, y + h - r, r, 0, Math.PI / 2, false);
-  s.lineTo(x + r, y + h);
-  s.absarc(x + r, y + h - r, r, Math.PI / 2, Math.PI, false);
-  s.lineTo(x, y + r);
-  s.absarc(x + r, y + r, r, Math.PI, Math.PI * 1.5, false);
-  return s;
-}
+const T_WALK_END = WALK_DELAY + WALK_SECONDS;
+const T_TURN_END = T_WALK_END + TURN_SECONDS;
+const T_RAISE_START = T_WALK_END + 0.3;
+const T_RAISE_END = T_RAISE_START + RAISE_SECONDS;
+const T_WAVE_END = T_RAISE_END + WAVE_CYCLES / WAVE_HZ;
+const T_LOWER_END = T_WAVE_END + LOWER_SECONDS;
+
+const smooth = (a: number, b: number, x: number) => {
+  const t = THREE.MathUtils.clamp((x - a) / (b - a), 0, 1);
+  return t * t * (3 - 2 * t);
+};
 
 function buildRoom(scene: THREE.Scene) {
   const W = 30;
@@ -97,92 +86,6 @@ function buildRoom(scene: THREE.Scene) {
   scene.add(back);
 }
 
-function buildPhone(scene: THREE.Scene) {
-  const group = new THREE.Group();
-  group.name = "phone";
-
-  // Body: portrait rounded slab. Top of the phone points to -z (away from camera).
-  const bodyGeometry = new THREE.ExtrudeGeometry(
-    roundedRect(PHONE_WIDTH, PHONE_LENGTH, PHONE_RADIUS),
-    {
-      depth: PHONE_THICKNESS - 2 * PHONE_BEVEL,
-      bevelEnabled: true,
-      bevelThickness: PHONE_BEVEL,
-      bevelSize: PHONE_BEVEL,
-      bevelSegments: 3,
-      curveSegments: 24,
-    }
-  );
-  bodyGeometry.rotateX(-Math.PI / 2);
-  bodyGeometry.computeBoundingBox();
-  bodyGeometry.translate(0, -(bodyGeometry.boundingBox?.min.y ?? 0), 0);
-
-  const body = new THREE.Mesh(
-    bodyGeometry,
-    new THREE.MeshStandardMaterial({ color: 0xd7d7dc, roughness: 0.35, metalness: 0.25 })
-  );
-  body.castShadow = true;
-  group.add(body);
-
-  // Screen: separate mesh with 0..1 UVs so a texture can replace the material later.
-  const inset = 0.0016;
-  const screenW = PHONE_WIDTH - inset * 2;
-  const screenH = PHONE_LENGTH - inset * 2;
-  const screenGeometry = new THREE.ShapeGeometry(
-    roundedRect(screenW, screenH, PHONE_RADIUS - inset),
-    24
-  );
-  const pos = screenGeometry.attributes.position;
-  const uv = screenGeometry.attributes.uv;
-  for (let i = 0; i < pos.count; i++) {
-    uv.setXY(i, pos.getX(i) / screenW + 0.5, pos.getY(i) / screenH + 0.5);
-  }
-  uv.needsUpdate = true;
-  screenGeometry.rotateX(-Math.PI / 2);
-
-  const screen = new THREE.Mesh(
-    screenGeometry,
-    new THREE.MeshStandardMaterial({
-      color: 0x07090f,
-      roughness: 0.12,
-      metalness: 0,
-      polygonOffset: true,
-      polygonOffsetFactor: -1,
-      polygonOffsetUnits: -4,
-    })
-  );
-  screen.position.y = PHONE_THICKNESS + 0.0001;
-  group.add(screen);
-
-  // Dynamic-island pill at the top of the screen.
-  const islandGeometry = new THREE.ShapeGeometry(roundedRect(0.022, 0.0065, 0.00325), 16);
-  islandGeometry.rotateX(-Math.PI / 2);
-  const island = new THREE.Mesh(
-    islandGeometry,
-    new THREE.MeshBasicMaterial({
-      color: 0x000000,
-      polygonOffset: true,
-      polygonOffsetFactor: -2,
-      polygonOffsetUnits: -8,
-    })
-  );
-  island.position.set(0, PHONE_THICKNESS + 0.0002, -(PHONE_LENGTH / 2 - 0.012));
-  group.add(island);
-
-  // Attachment point for the character's hand.
-  const grip = new THREE.Object3D();
-  grip.name = "grip";
-  grip.position.set(0, PHONE_THICKNESS / 2, 0);
-  group.add(grip);
-  group.userData.screen = screen;
-
-  group.scale.setScalar(PHONE_SCALE);
-  group.rotation.y = (PHONE_YAW_DEG * Math.PI) / 180;
-  group.position.z = PHONE_Z;
-  scene.add(group);
-  return group;
-}
-
 export default function RoomScene() {
   const hostRef = useRef<HTMLDivElement>(null);
 
@@ -210,16 +113,14 @@ export default function RoomScene() {
     scene.background = new THREE.Color(0xffffff);
     scene.fog = new THREE.Fog(0xffffff, 14, 28);
 
-    const camera = new THREE.PerspectiveCamera(35, 1, 1, 50);
-    const lookTarget = new THREE.Vector3(0, 0.01, PHONE_Z);
+    const camera = new THREE.PerspectiveCamera(CAMERA_FOV, 1, 0.1, 50);
+    const lookTarget = new THREE.Vector3(0, 0.01, CHAR_Z);
     const base = new THREE.Vector3(0, 1.6, 6.4);
 
     buildRoom(scene);
-    buildPhone(scene);
 
     const person = buildCharacter();
-    person.root.rotation.y = Math.PI / 2; // face +x, toward the phone
-    person.root.position.set(WALK_START_X, 0, PHONE_Z);
+    person.root.position.set(0, 0, CHAR_Z);
     scene.add(person.root);
 
     scene.add(new THREE.HemisphereLight(0xffffff, 0xdcdcd8, 1.0));
@@ -241,6 +142,48 @@ export default function RoomScene() {
     const pointer = { x: 0, y: 0 };
     const current = { x: 0, y: 0 };
     let frameId = 0;
+    let walkStartX = -4.6; // recomputed on resize so the start is always off-screen
+
+    const updatePose = (t: number) => {
+      const u = THREE.MathUtils.clamp((t - WALK_DELAY) / WALK_SECONDS, 0, 1);
+      const p = Math.sin((u * Math.PI) / 2); // fast start, soft stop
+      const walkDist = -walkStartX;
+      // Gait fades in and out so the character starts and stops standing straight.
+      const amp = THREE.MathUtils.clamp(Math.min(u / 0.08, (1 - u) / 0.12), 0, 1);
+      const phase = ((walkDist * p) / STEP_LENGTH) * Math.PI;
+      const s = Math.sin(phase) * amp;
+      const c = Math.cos(phase);
+      const HIP = 0.45;
+
+      const turn = smooth(T_WALK_END, T_TURN_END, t);
+      const raise =
+        smooth(T_RAISE_START, T_RAISE_END, t) *
+        (1 - smooth(T_WAVE_END, T_LOWER_END, t));
+      const wob = Math.sin((t - T_RAISE_END) * Math.PI * 2 * WAVE_HZ);
+
+      person.root.rotation.y = THREE.MathUtils.lerp(Math.PI / 2, 0, turn);
+      person.root.position.x = walkStartX + walkDist * p;
+      person.root.position.y = -0.8 * (1 - Math.cos(HIP * s));
+
+      person.hipL.rotation.x = -HIP * s;
+      person.hipR.rotation.x = HIP * s;
+      person.kneeL.rotation.x = 0.6 * amp * Math.max(0, c);
+      person.kneeR.rotation.x = 0.6 * amp * Math.max(0, -c);
+
+      // Left arm swings with the walk. Right arm swings, then lifts into the wave.
+      person.shoulderL.rotation.x = 0.35 * s;
+      person.elbowL.rotation.x = -0.25;
+      person.shoulderR.rotation.x = -0.35 * s * (1 - raise);
+      person.shoulderR.rotation.z = THREE.MathUtils.lerp(0.1, 2.25, raise);
+      person.elbowR.rotation.x = -0.25 * (1 - raise);
+      person.elbowR.rotation.z = raise * (0.7 + 0.4 * wob);
+
+      // After the turn, the head follows the mouse.
+      person.neck.rotation.y = current.x * 0.4 * turn;
+      person.neck.rotation.x = -current.y * 0.2 * turn;
+    };
+
+    const startTime = performance.now();
 
     const render = () => {
       camera.position.set(
@@ -254,33 +197,10 @@ export default function RoomScene() {
       renderer.render(scene, camera);
     };
 
-    const walkDist = WALK_END_X - WALK_START_X;
-    const walkSteps = Math.max(2, Math.round(walkDist / 0.64));
-    const startTime = performance.now();
-    const updateWalk = (seconds: number) => {
-      const u = THREE.MathUtils.clamp((seconds - WALK_DELAY) / WALK_SECONDS, 0, 1);
-      const p = Math.sin((u * Math.PI) / 2); // fast start, soft stop
-      const phase = p * walkSteps * Math.PI; // ends on a multiple of PI: legs together
-      const s = Math.sin(phase);
-      const c = Math.cos(phase);
-      const HIP = 0.45;
-
-      person.root.position.x = WALK_START_X + walkDist * p;
-      person.root.position.y = -0.8 * (1 - Math.cos(HIP * s));
-      person.hipL.rotation.x = -HIP * s;
-      person.hipR.rotation.x = HIP * s;
-      person.kneeL.rotation.x = 0.6 * Math.max(0, c);
-      person.kneeR.rotation.x = 0.6 * Math.max(0, -c);
-      person.shoulderL.rotation.x = 0.35 * s;
-      person.shoulderR.rotation.x = -0.35 * s;
-      person.elbowL.rotation.x = -0.25;
-      person.elbowR.rotation.x = -0.25;
-    };
-
     const loop = () => {
-      updateWalk((performance.now() - startTime) / 1000);
       current.x += (pointer.x - current.x) * 0.05;
       current.y += (pointer.y - current.y) * 0.05;
+      updatePose((performance.now() - startTime) / 1000);
       render();
       frameId = requestAnimationFrame(loop);
     };
@@ -294,7 +214,17 @@ export default function RoomScene() {
       camera.setViewOffset(width, height, 0, -height * (0.5 - FLOOR_FROM_BOTTOM), width, height);
       base.z = camera.aspect < 1 ? 6.4 + (1 - camera.aspect) * 6 : 6.4;
       camera.updateProjectionMatrix();
-      if (reduceMotion) render();
+
+      // Half the visible width at the character's depth, plus body and parallax margin.
+      const dist = base.z - CHAR_Z;
+      const halfWidth =
+        Math.tan(THREE.MathUtils.degToRad(CAMERA_FOV / 2)) * dist * camera.aspect;
+      walkStartX = -(halfWidth + 1.0);
+
+      if (reduceMotion) {
+        updatePose(1e9);
+        render();
+      }
     };
 
     const onPointerMove = (e: PointerEvent) => {
@@ -307,7 +237,7 @@ export default function RoomScene() {
     observer.observe(host);
 
     if (reduceMotion) {
-      updateWalk(1e9);
+      updatePose(1e9);
       render();
     } else {
       window.addEventListener("pointermove", onPointerMove);
