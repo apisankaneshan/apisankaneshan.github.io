@@ -4,7 +4,7 @@ import { ORBS } from "./constants";
 interface AtgBubbleProps {
   shown: boolean;
   zoomed: boolean;
-  onSelect: () => void;
+  onSelect: (index: number) => void;
 }
 
 export const AtgBubble = forwardRef<HTMLDivElement, AtgBubbleProps>(
@@ -22,7 +22,7 @@ export const AtgBubble = forwardRef<HTMLDivElement, AtgBubbleProps>(
               key={orb.label}
               type="button"
               className="atg-opt"
-              onClick={onSelect}
+              onClick={() => onSelect(i)}
               disabled={!active}
               tabIndex={active ? 0 : -1}
               style={{ "--d": `${0.12 * i}s`, "--c": orb.dot } as React.CSSProperties}

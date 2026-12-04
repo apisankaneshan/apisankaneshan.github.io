@@ -21,3 +21,9 @@ export interface OrbConfig {
   label: string;
   dot: string;
 }
+
+export interface OrbSplashState {
+  index: number;
+  x: number;
+  y: number;
+}

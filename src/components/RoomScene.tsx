@@ -12,6 +12,9 @@ import * as C from "./room/constants";
 import { clamp01, easeOutBack, smooth } from "./room/math";
 import { makeOrbMaterial } from "./room/orbMaterial";
 import { OrbOverlays } from "./room/OrbOverlays";
+import { RoomHeader } from "./room/RoomHeader";
+import { OrbSplash } from "./room/OrbSplash";
+import { OrbSplashState } from "@/types/room";
 import { RoomControls } from "./room/RoomControls";
 import { RoomIntro } from "./room/RoomIntro";
 
@@ -21,19 +24,23 @@ export default function RoomScene() {
   const [opened, setOpened] = useState(false);
   const [shown, setShown] = useState(false);
   const [zoomed, setZoomed] = useState(false);
+  const [splash, setSplash] = useState<OrbSplashState | null>(null);
   const zoomRef = useRef(false);
+  const pinRef = useRef(-1);
 
   const bubbleRef = useRef<HTMLDivElement>(null);
   const labelRef = useRef<HTMLDivElement>(null);
   const orbItemRefs = useRef<(HTMLDivElement | null)[]>([]);
 
   const back = () => {
+    pinRef.current = -1;
     zoomRef.current = false;
     setZoomed(false);
   };
 
-  const zoomIn = () => {
+  const zoomIn = (index: number) => {
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    pinRef.current = index;
     zoomRef.current = true;
     setZoomed(true);
   };
@@ -88,6 +95,7 @@ export default function RoomScene() {
     let orbCenterY = 3.2;
     let orbSpan = 1.5;
     let orbUnit = 4;
+    let orbR = 0.3;
     let zoomDist = 5;
 
     const ptr = { x: 0, y: 0, on: false };
@@ -103,6 +111,9 @@ export default function RoomScene() {
     let hoverIdx = -1;
     let hoverAt = -10;
     let focusLockUntil = -10;
+    let pinSeen = -1;
+    let pinLockUntil = -10;
+    const pinPtr = { x: 0, y: 0 };
     const hoverStart = { x: 0, y: 0 };
     const stickA = new THREE.Vector3();
     const stickB = new THREE.Vector3();
@@ -117,6 +128,7 @@ export default function RoomScene() {
       const dtO = Math.min(Math.max(t - lastOrbT, 0), 0.05);
       lastOrbT = t;
       const zoomedIn = zoomRef.current && zoom > 0.85;
+      let hitIdx = -1;
       if (zoomedIn && ptr.on) {
         const rect = host.getBoundingClientRect();
         hoverNdc.set(
@@ -128,6 +140,7 @@ export default function RoomScene() {
         const wasHovering = hoverIdx >= 0 && t - hoverAt < 0.2;
         if (hit) {
           const idx = orbMeshes.indexOf(hit.object as (typeof orbMeshes)[number]);
+          hitIdx = idx;
           if (wasHovering && idx !== hoverIdx && t < focusLockUntil) {
             hoverAt = t;
           } else {
@@ -154,7 +167,30 @@ export default function RoomScene() {
           }
         }
       }
-      const hovering = zoomedIn && t - hoverAt < 0.2;
+      const pin = zoomRef.current ? pinRef.current : -1;
+      if (pin >= 0) {
+        if (pin !== pinSeen) {
+          pinSeen = pin;
+          pinLockUntil = t + C.FOCUS_LOCK + 0.5;
+          pinPtr.x = ptr.x;
+          pinPtr.y = ptr.y;
+        } else if (
+          hitIdx >= 0 &&
+          hitIdx !== pin &&
+          t >= pinLockUntil &&
+          Math.hypot(ptr.x - pinPtr.x, ptr.y - pinPtr.y) > 8
+        ) {
+          pinRef.current = -1;
+          focusLockUntil = t;
+        }
+      } else {
+        pinSeen = -1;
+      }
+      if (pinRef.current >= 0 && zoomRef.current) {
+        hoverIdx = pinRef.current;
+        hoverAt = t;
+      }
+      const hovering = (zoomedIn || pin >= 0) && t - hoverAt < 0.2;
       orbSpeedK += ((hovering ? 0 : 1) - orbSpeedK) * (1 - Math.exp(-dtO * 6));
       if (!reduceMotion) orbAngle += C.ORB_SPEED * orbSpeedK * dtO;
       for (let j = 0; j < orbFocus.length; j++) {
@@ -185,7 +221,7 @@ export default function RoomScene() {
           tz
         );
         orbMeshes[i].scale.setScalar(
-          C.ORB_SIZE * orbUnit * (0.6 + 0.4 * k) * (1 + 0.18 * orbFocus[i])
+          orbR * (0.6 + 0.4 * k) * (1 + 0.18 * orbFocus[i])
         );
       });
     };
@@ -350,7 +386,7 @@ export default function RoomScene() {
       const rect = host.getBoundingClientRect();
       if (rect.width === 0) return false;
       areaA.set(0, orbCenterY, C.STAGE_Z).project(camera);
-      areaB.set(orbSpan + C.ORB_SIZE * orbUnit, orbCenterY, C.STAGE_Z).project(camera);
+      areaB.set(orbSpan + orbR, orbCenterY, C.STAGE_Z).project(camera);
       const cx = (areaA.x * 0.5 + 0.5) * rect.width;
       const cy = (-areaA.y * 0.5 + 0.5) * rect.height;
       const rx = Math.abs((areaB.x - areaA.x) * 0.5 * rect.width) * C.ZOOM_AREA;
@@ -394,7 +430,7 @@ export default function RoomScene() {
     const placeOrbIcons = () => {
       const w = host.clientWidth;
       const h = host.clientHeight;
-      const full = C.ORB_SIZE * orbUnit;
+      const full = orbR;
       orbRight.setFromMatrixColumn(camera.matrixWorld, 0);
       orbMeshes.forEach((mesh, i) => {
         const el = orbItemRefs.current[i];
@@ -478,6 +514,14 @@ export default function RoomScene() {
       return raycaster.intersectObject(gift.hit, false).length > 0;
     };
 
+    const orbClickP = new THREE.Vector3();
+    const orbAt = (e: PointerEvent): number => {
+      if (!zoomRef.current || zoom < 0.85) return -1;
+      raycaster.setFromCamera(toNdc(e), camera);
+      const hit = raycaster.intersectObjects(orbMeshes, false)[0];
+      return hit ? orbMeshes.indexOf(hit.object as (typeof orbMeshes)[number]) : -1;
+    };
+
     const pop = () => {
       if (popAt !== null) return;
       hovering = false;
@@ -495,7 +539,8 @@ export default function RoomScene() {
       ptr.y = e.clientY;
       ptr.on = true;
       if (popAt !== null) {
-        renderer.domElement.style.cursor = inOrbArea(e.clientX, e.clientY) ? "pointer" : "";
+        renderer.domElement.style.cursor =
+          inOrbArea(e.clientX, e.clientY) || orbAt(e) >= 0 ? "pointer" : "";
       }
       if (popAt === null) {
         hovering = hitsBox(e);
@@ -506,10 +551,21 @@ export default function RoomScene() {
       if (popAt === null && hitsBox(e)) {
         pop();
         setOpened(true);
-      } else if (popAt !== null && inOrbArea(e.clientX, e.clientY)) {
-        zoomRef.current = true;
-        setZoomed(true);
-        renderer.domElement.style.cursor = "";
+      } else if (popAt !== null) {
+        const oi = orbAt(e);
+        if (oi >= 0) {
+          const w = host.clientWidth;
+          const h = host.clientHeight;
+          orbClickP.copy(orbMeshes[oi].position).project(camera);
+          const x = (orbClickP.x * 0.5 + 0.5) * w;
+          const y = (-orbClickP.y * 0.5 + 0.5) * h;
+          setSplash((prev) => prev ?? { index: oi, x, y });
+          renderer.domElement.style.cursor = "";
+        } else if (inOrbArea(e.clientX, e.clientY)) {
+          zoomRef.current = true;
+          setZoomed(true);
+          renderer.domElement.style.cursor = "";
+        }
       }
     };
 
@@ -529,8 +585,11 @@ export default function RoomScene() {
       orbUnit = visH;
       orbVisW = visW;
       orbCenterY = visH * (1 - C.FLOOR_FROM_BOTTOM) - visH * C.ORB_DROP;
-      orbSpan = Math.min(visW * 0.2, 1.2);
-      const halfNeed = (orbSpan + C.ORB_SIZE * orbUnit) * C.ZOOM_FILL;
+      const narrow = clamp01((1 - camera.aspect) / 0.5);
+      orbSpan = Math.min(visW * (0.2 + 0.14 * narrow), 1.2);
+      orbR = Math.min(C.ORB_SIZE * orbUnit, orbSpan * 0.3);
+      orbCenterY += visH * 0.05 * narrow;
+      const halfNeed = (orbSpan + orbR) * C.ZOOM_FILL;
       zoomDist = THREE.MathUtils.clamp(
         halfNeed / (Math.tan(THREE.MathUtils.degToRad(C.CAMERA_FOV / 2)) * camera.aspect) +
           orbSpan * 0.5,
@@ -585,6 +644,8 @@ export default function RoomScene() {
         ATG
       </div>
       <RoomControls opened={opened} zoomed={zoomed} onBack={back} onOpen={open} />
+      <RoomHeader />
+      {splash && <OrbSplash splash={splash} onClosed={() => setSplash(null)} />}
     </div>
   );
 }

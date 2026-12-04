@@ -1,9 +1,9 @@
-import Hero from "@/components/Hero";
+import RoomScene from "@/components/RoomScene";
 
 export default function Home() {
   return (
     <main>
-      <Hero />
+      <RoomScene />
     </main>
   );
 }

@@ -1,0 +1,262 @@
+/* Original portfolio (v1). Every class is prefixed v1- so nothing leaks into other pages. */
+
+.v1 {
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  color: #212529;
+  line-height: 1.5;
+  background: #fff;
+  overflow-x: hidden;
+}
+
+.v1-container {
+  width: 100%;
+  max-width: 1140px;
+  margin: 0 auto;
+  padding: 0 15px;
+}
+
+.v1-back {
+  position: fixed;
+  top: 1rem;
+  left: 1rem;
+  z-index: 1000;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.5rem 0.9rem;
+  border-radius: 999px;
+  color: #fff;
+  background: rgba(15, 23, 42, 0.85);
+  -webkit-backdrop-filter: blur(10px);
+  backdrop-filter: blur(10px);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25);
+  font-size: 0.85rem;
+  font-weight: 500;
+  text-decoration: none;
+  transition: transform 0.2s ease, background 0.2s ease;
+}
+
+.v1-back:hover,
+.v1-back:focus-visible {
+  color: #fff;
+  background: #0f172a;
+  transform: translateY(-1px);
+}
+
+/* ---------- Header ---------- */
+.v1-hero {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  min-height: 100svh;
+  padding: 4rem 1rem 7rem;
+  text-align: center;
+  background-color: #0f172a;
+  background-position: center;
+  background-size: cover;
+  background-attachment: fixed;
+}
+
+@media (hover: none) {
+  .v1-hero {
+    background-attachment: scroll;
+  }
+}
+
+.v1-logo {
+  display: block;
+  margin: 0 auto;
+  width: auto;
+  max-width: 70vw;
+  height: min(350px, 45svh);
+  aspect-ratio: 6 / 7;
+  object-fit: cover;
+  border: 2px solid #000;
+  border-radius: 50%;
+}
+
+.v1-logo-fallback {
+  display: grid;
+  place-items: center;
+  color: #000;
+  background: #fff;
+  font-size: 4rem;
+  font-weight: 700;
+}
+
+.v1-name {
+  margin: 10px;
+  color: #fff;
+  font-size: clamp(2rem, 4vw, 2.5rem);
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.v1-role {
+  margin: 0;
+  color: #fff;
+}
+
+.v1-scroll {
+  position: absolute;
+  left: 50%;
+  bottom: 30px;
+  padding: 10px 10px 20px;
+  border: 1px solid #fff;
+  border-radius: 30px;
+  transform: translateX(-50%);
+}
+
+.v1-scroll-bar {
+  display: block;
+  animation: v1-mover 1s infinite alternate;
+}
+
+.v1-scroll-dot {
+  display: block;
+  width: 0;
+  height: 12px;
+  border: 2px solid #fff;
+  border-radius: 30px;
+}
+
+@keyframes v1-mover {
+  0% { transform: translateY(0); }
+  100% { transform: translateY(10px); }
+}
+
+/* ---------- Skills ---------- */
+.v1-skills {
+  padding: 50px 0 30px;
+  background: #fff;
+}
+
+.v1-skills-inner {
+  max-width: 720px;
+}
+
+.v1-heading {
+  margin: 0 0 20px;
+  font-size: 1.75rem;
+  font-weight: 500;
+  line-height: 1.2;
+}
+
+.v1-skill-name {
+  margin: 0 0 6px;
+  font-weight: 600;
+}
+
+.v1-progress {
+  display: flex;
+  height: 1rem;
+  margin-bottom: 10px;
+  overflow: hidden;
+  border-radius: 16px;
+  background: #e9ecef;
+  font-size: 0.75rem;
+}
+
+.v1-progress-bar {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: 16px;
+  color: #fff;
+  background: #000;
+  text-align: center;
+  white-space: nowrap;
+}
+
+/* ---------- Resume ---------- */
+.v1-resume {
+  padding: 50px 0 30px;
+  background: #f9f9f9;
+}
+
+.v1-resume-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.5rem;
+}
+
+.v1-timeline {
+  position: relative;
+  margin: 0;
+  padding: 0 0 0 2rem;
+  list-style: none;
+}
+
+.v1-timeline::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 20px;
+  z-index: 1;
+  width: 2px;
+  height: 100%;
+  background: #555;
+}
+
+.v1-timeline-item {
+  position: relative;
+  margin: 20px 0 20px 20px;
+  background: #fff;
+}
+
+.v1-timeline-item::before {
+  content: "";
+  position: absolute;
+  top: 4px;
+  left: -40px;
+  z-index: 1;
+  box-sizing: border-box;
+  width: 20px;
+  height: 20px;
+  border: 3px solid #000;
+  border-radius: 50%;
+  background: #fff;
+}
+
+.v1-timeline-head {
+  margin: 0;
+  padding: 5px 0 5px 20px;
+  color: #fff;
+  background: #000;
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.2;
+}
+
+.v1-year {
+  font-weight: 700;
+  color: #ccc;
+}
+
+.v1-timeline-body {
+  margin: 0;
+  padding: 0.75rem 1rem 1rem;
+}
+
+.v1-detail {
+  display: block;
+}
+
+@media (max-width: 767px) {
+  .v1-resume-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .v1-scroll-bar {
+    animation: none;
+  }
+
+  .v1-back {
+    transition: none;
+  }
+}
